@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">Swasthya</string>
+    <string name="error_invalid_output">Error: Invalid model output</string>
+    <string name="prediction_results">Prediction Results</string>
+    <string name="select_image_prompt">Select an image to detect anemia</string>
+    <string name="ai_guide_brightness">Adjust brightness for better detection</string>
+    <string name="ai_guide_alignment">Align your eye/nail properly in the frame</string>
+    <string name="ai_guide_dark_image">Image too dark. Move to better lighting.</string>
+    <string name="camera_permission_required">Camera permission is required to take photos</string>
+    <string name="storage_permission_required">Storage permission is required to access images</string>
+    <string name="app_description">AI-Powered Health Screening</string>
+    <string name="privacy_notice">Privacy First</string>
+    <string name="privacy_description">All processing happens on your device</string>
+    <string name="capture_photo">Capture Photo</string>
+    <string name="upload_gallery">Upload from Gallery</string>
+    <string name="how_it_works">How It Works</string>
+    <string name="take_photo">Take Photo</string>
+    <string name="photo_captured">Photo Captured - Tap to Analyze</string>
+    <string name="analysis_results">Analysis Results</string>
+    <string name="captured_image">Captured Image</string>
+    <string name="analyzing">Analyzing...</string>
+    <string name="new_test">New Test</string>
+    <string name="home">Home</string>
+    <string name="disclaimer">This is for educational purposes only. Always consult a healthcare professional for medical advice.</string>
+    <string name="anemia_detected">Anemia Detected</string>
+    <string name="no_anemia_detected">No Anemia Detected</string>
+    <string name="confidence">confidence</string>
+    <string name="anemia_suggestions">Suggestions:\n• Consult a healthcare professional\n• Consider iron-rich foods\n• Get a complete blood count test\n• Monitor your symptoms</string>
+    <string name="healthy_suggestions">Suggestions:\n• Maintain a balanced diet\n• Continue regular health checkups\n• Stay hydrated\n• Get adequate sleep</string>
+    <string name="error_occurred">Error</string>
+    <string name="try_again">Please try again with a different image.</string>
+</resources>

@@ -1,0 +1,2 @@
+0 Anemia
+1 Non-anemia
