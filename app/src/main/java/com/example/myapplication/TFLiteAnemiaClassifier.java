@@ -18,6 +18,15 @@ import org.tensorflow.lite.support.tensorbuffer.TensorBuffer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
+/**
+ * TFLiteAnemiaClassifier
+ *
+ * Core AI abstraction layer that handles loading the TensorFlow Lite model,
+ * normalizing input bitmaps to 224x224 RGB tensors, and interpreting the Float array
+ * outputs into readable Anemia vs Non-Anemia predictions.
+ *
+ * It is capable of handling both FLOAT32 and UINT8 quantized models dynamically.
+ */
 public class TFLiteAnemiaClassifier {
     private static final String TAG = "TFLiteAnemiaClassifier";
     private static final String MODEL_NAME = "model.tflite";
@@ -28,6 +37,13 @@ public class TFLiteAnemiaClassifier {
     private final Interpreter interpreter;
     private final ImageProcessor imageProcessor;
     
+    /**
+     * Initializes the TFLite Interpreter using the model file located in the assets/ directory.
+     * Uses 4 CPU threads by default for optimized inference.
+     *
+     * @param context the Activity or Application context
+     * @throws IOException if the model file is not found in assets or cannot be read
+     */
     public TFLiteAnemiaClassifier(Context context) throws IOException {
         try {
             Interpreter.Options options = new Interpreter.Options();
@@ -46,52 +62,125 @@ public class TFLiteAnemiaClassifier {
         }
     }
     
+    public void predictAsync(Bitmap bitmap, PredictionCallback callback) {
+        new Thread(() -> {
+            float[] result = predict(bitmap);
+            callback.onResult(result);
+        }).start();
+    }
+
+    public interface PredictionCallback {
+        void onResult(float[] probabilities);
+    }
+
+    /**
+     * Synchronously runs inference on the provided Bitmap.
+     *
+     * @param bitmap The raw image (can be any size, will be resized & cropped to 224x224 internally)
+     * @return A float array [anemia_score, non_anemia_score]
+     */
     public float[] predict(Bitmap bitmap) {
         try {
-            // Convert bitmap to TensorImage
-            TensorImage tensorImage = new TensorImage(DataType.FLOAT32);
-            tensorImage.load(bitmap);
-            
-            // Preprocess the image
-            tensorImage = imageProcessor.process(tensorImage);
-            
-            // Prepare output buffer
-            TensorBuffer probabilityBuffer = TensorBuffer.createFixedSize(
-                    new int[]{1, 2}, // Assuming binary classification
-                    DataType.FLOAT32
-            );
-            
-            // Run inference
-            interpreter.run(tensorImage.getBuffer(), probabilityBuffer.getBuffer().rewind());
-            
-            // Get and return the output probabilities
-            return probabilityBuffer.getFloatArray();
+            Bitmap workingBitmap = ensureArgb8888(bitmap);
+            DataType inputType = interpreter.getInputTensor(0).dataType();
+            int[] outputShape = interpreter.getOutputTensor(0).shape();
+            DataType outputType = interpreter.getOutputTensor(0).dataType();
+            TensorBuffer outputBuffer = TensorBuffer.createFixedSize(outputShape, outputType);
+
+            if (inputType == DataType.UINT8) {
+                TensorBuffer inputBuffer = preprocessTo224RgbUint8(workingBitmap);
+                interpreter.run(inputBuffer.getBuffer(), outputBuffer.getBuffer());
+            } else {
+                float[][][][] input = preprocessTo224RgbFloat(workingBitmap);
+                interpreter.run(input, outputBuffer.getBuffer());
+            }
+            return outputBuffer.getFloatArray();
         } catch (Exception e) {
             Log.e(TAG, "Error during prediction", e);
-            return new float[]{0f, 0f}; // Return neutral probabilities on error
+            return new float[]{0f, 0f};
         }
     }
-    
+
+    /**
+     * Ensures the bitmap config is ARGB_8888, which is required for predictable byte extraction.
+     */
+    private Bitmap ensureArgb8888(Bitmap src) {
+        if (src == null) return null;
+        if (src.getConfig() == Bitmap.Config.ARGB_8888) return src;
+        Bitmap converted = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(converted);
+        canvas.drawBitmap(src, 0f, 0f, null);
+        return converted;
+    }
+
+    private float[][][][] preprocessTo224RgbFloat(Bitmap src) {
+        Bitmap scaled = Bitmap.createScaledBitmap(src, 224, 224, true);
+        int width = 224;
+        int height = 224;
+        int[] pixels = new int[width * height];
+        scaled.getPixels(pixels, 0, width, 0, 0, width, height);
+
+        float[][][][] input = new float[1][height][width][3];
+        int idx = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int pixel = pixels[idx++];
+                float r = ((pixel >> 16) & 0xFF) / 255.0f;
+                float g = ((pixel >> 8) & 0xFF) / 255.0f;
+                float b = (pixel & 0xFF) / 255.0f;
+                input[0][y][x][0] = r;
+                input[0][y][x][1] = g;
+                input[0][y][x][2] = b;
+            }
+        }
+        return input;
+    }
+
+    private TensorBuffer preprocessTo224RgbUint8(Bitmap src) {
+        Bitmap scaled = Bitmap.createScaledBitmap(src, 224, 224, true);
+        int width = 224;
+        int height = 224;
+        int[] pixels = new int[width * height];
+        scaled.getPixels(pixels, 0, width, 0, 0, width, height);
+
+        TensorBuffer input = TensorBuffer.createFixedSize(new int[]{1, 224, 224, 3}, DataType.UINT8);
+        java.nio.ByteBuffer byteBuffer = java.nio.ByteBuffer.allocateDirect(width * height * 3);
+        byteBuffer.order(java.nio.ByteOrder.nativeOrder());
+
+        int idx = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int pixel = pixels[idx++];
+                byteBuffer.put((byte) ((pixel >> 16) & 0xFF));
+                byteBuffer.put((byte) ((pixel >> 8) & 0xFF));
+                byteBuffer.put((byte) (pixel & 0xFF));
+            }
+        }
+        input.loadBuffer(byteBuffer);
+        return input;
+    }
+
+    /**
+     * Formats the raw probability scores into a localized String result.
+     *
+     * @param probabilities Float array of length 2 [anemia_score, non_anemia_score]
+     * @return Formatted multi-line string containing the final prediction and confidence levels.
+     */
     public String interpretResults(float[] probabilities) {
         if (probabilities == null || probabilities.length < 2) {
             return "Error: Invalid prediction";
         }
         
-        // Assuming output is [probability_anemic, probability_normal]
-        float anemicProb = probabilities[0];
-        float normalProb = probabilities[1];
+        float anemiaScore = probabilities[0];
+        float nonAnemiaScore = probabilities[1];
+        float total = anemiaScore + nonAnemiaScore;
+        float anemiaPercentage = (anemiaScore / total) * 100;
+        float nonAnemiaPercentage = (nonAnemiaScore / total) * 100;
         
-        // Simple threshold-based classification
-        float confidence = Math.abs(anemicProb - normalProb);
-        String confidenceLevel = confidence > 0.7 ? "High" : 
-                               confidence > 0.4 ? "Medium" : "Low";
-        
-        if (anemicProb > normalProb) {
-            return String.format("Anemic (%.1f%%, %s confidence)", 
-                    anemicProb * 100, confidenceLevel);
+        if (anemiaPercentage > nonAnemiaPercentage) {
+            return String.format(java.util.Locale.US, "Prediction: Anemia (%.1f%%)\n\nAnemia: %.1f%%\nNon-Anemia: %.1f%%", anemiaPercentage, anemiaPercentage, nonAnemiaPercentage);
         } else {
-            return String.format("Normal (%.1f%%, %s confidence)", 
-                    normalProb * 100, confidenceLevel);
+            return String.format(java.util.Locale.US, "Prediction: Non-Anemia (%.1f%%)\n\nAnemia: %.1f%%\nNon-Anemia: %.1f%%", nonAnemiaPercentage, anemiaPercentage, nonAnemiaPercentage);
         }
     }
     

@@ -36,12 +36,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Welcome Activity (Main Launcher) -->
+        <!-- Welcome Activity (Compose / Main Launcher) -->
         <activity
-            android:name=".WelcomeActivity"
+            android:name=".ComposeLoginActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.AppCompat.Light.DarkActionBar"
+            android:theme="@style/Theme.AppCompat.Light.NoActionBar"
             android:screenOrientation="portrait"
             android:configChanges="orientation|keyboardHidden|screenSize">
             <intent-filter>
@@ -49,6 +49,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        
+        <!-- Compose Dashboard Activity -->
+        <activity
+            android:name=".ComposeDashboardActivity"
+            android:exported="false"
+            android:label="Dashboard"
+            android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|keyboardHidden|screenSize" />
 
         <!-- Home Activity -->
         <activity

@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.Toast;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -21,9 +22,11 @@ import java.io.InputStream;
 
 /**
  * CropActivity shows a fixed-size 224x224 crop box that the user can move
- * slightly over the image. The box cannot be resized. On confirm, we crop
- * exactly 224x224 in bitmap space (mapped from the displayed position) and
- * return a temporary file path via setResult.
+ * slightly over the image. The box cannot be resized. 
+ *
+ * The underlying image is loaded properly (downsampled if needed to avoid OOM).
+ * On confirm, we crop exactly 224x224 in bitmap space (mapped from the displayed position)
+ * and return a temporary file path via setResult.
  */
 public class CropActivity extends AppCompatActivity {
 
@@ -80,18 +83,50 @@ public class CropActivity extends AppCompatActivity {
 
     private Bitmap loadBitmap() {
         try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
             if (imagePath != null) {
-                return BitmapFactory.decodeFile(imagePath);
-            }
-            if (imageUri != null) {
+                BitmapFactory.decodeFile(imagePath, options);
+            } else if (imageUri != null) {
                 InputStream in = getContentResolver().openInputStream(imageUri);
-                if (in == null) return null;
-                Bitmap bmp = BitmapFactory.decodeStream(in);
-                in.close();
-                return bmp;
+                if (in != null) {
+                    BitmapFactory.decodeStream(in, null, options);
+                    in.close();
+                }
             }
-        } catch (Exception ignored) {}
+            
+            // Calculate inSampleSize
+            options.inSampleSize = calculateInSampleSize(options, 1024, 1024);
+            options.inJustDecodeBounds = false;
+            
+            if (imagePath != null) {
+                return BitmapFactory.decodeFile(imagePath, options);
+            } else if (imageUri != null) {
+                InputStream in = getContentResolver().openInputStream(imageUri);
+                if (in != null) {
+                    Bitmap bmp = BitmapFactory.decodeStream(in, null, options);
+                    in.close();
+                    return bmp;
+                }
+            }
+        } catch (Exception e) {
+            Log.e("CropActivity", "loadBitmap failed", e);
+        }
         return null;
+    }
+
+    private int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+        final int height = options.outHeight;
+        final int width = options.outWidth;
+        int inSampleSize = 1;
+        if (height > reqHeight || width > reqWidth) {
+            final int halfHeight = height / 2;
+            final int halfWidth = width / 2;
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2;
+            }
+        }
+        return inSampleSize;
     }
 
     private void onConfirmCrop(View v) {
@@ -109,9 +144,9 @@ public class CropActivity extends AppCompatActivity {
                 return;
             }
 
-            // Get crop box position in view coordinates
+            // 1. Get crop box position in view coordinates (on-screen pixels)
             RectF cropInView = overlayView.getCropRectInView();
-            // Map crop rect from view space to bitmap space
+            // 2. Map the on-screen crop rect from view space to the actual bitmap space coordinates
             RectF cropInBitmap = mapViewRectToBitmapRect(cropInView, displayedRect, sourceBitmap.getWidth(), sourceBitmap.getHeight());
 
             // Ensure exact 224x224 output by scaling the cropped content to 224 if needed
@@ -127,8 +162,10 @@ public class CropActivity extends AppCompatActivity {
             sendResultWithTempFile(output224);
         } catch (IllegalArgumentException e) {
             Toast.makeText(this, "Crop area outside image", Toast.LENGTH_SHORT).show();
+            Log.e("CropActivity", "Illegal crop area", e);
         } catch (Exception e) {
             Toast.makeText(this, "Crop failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Log.e("CropActivity", "onConfirmCrop failed", e);
         }
     }
 

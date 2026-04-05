@@ -1,15 +1,72 @@
+# ============================================================
+# HemoCare — Android .gitignore
+# ============================================================
+
+# ── Gradle ───────────────────────────────────────────────────
+.gradle/
+gradle-app.setting
+!gradle-wrapper.jar
+!gradle-wrapper.properties
+build/
+**/build/
+
+# ── Android Studio / IntelliJ IDEA ──────────────────────────
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+*.iws
+*.ipr
+out/
+captures/
+.navigation/
+.caches/
+
+# ── Local Configuration ──────────────────────────────────────
 local.properties
+keystore.properties
+*.jks
+*.keystore
+google-services.json
+GoogleService-Info.plist
+
+# ── APK / AAB Artifacts ──────────────────────────────────────
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ── Lint & Proguard ──────────────────────────────────────────
+lint.xml
+*.class
+proguard/
+mapping.txt
+
+# ── macOS ────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ── Windows ──────────────────────────────────────────────────
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+
+# ── Linux ────────────────────────────────────────────────────
+*~
+
+# ── VS Code ──────────────────────────────────────────────────
+.vscode/
+*.code-workspace
+
+# ── Temporary / Debug files ──────────────────────────────────
+build_out.txt
+build_output.txt
+*.log
+*.tmp
+*.swp
+*.bak
+
+# ── Test results ─────────────────────────────────────────────
+testsprite_tests/
+test-results/

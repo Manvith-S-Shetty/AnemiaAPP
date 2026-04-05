@@ -12,6 +12,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.util.Log;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -43,14 +44,12 @@ public class ResultActivity extends AppCompatActivity {
     private Button homeButton;
    // private TextView resultTextView;
     // TensorFlow Lite components
-    private Interpreter tflite;
-    private List<String> labels;
-    private ImageProcessor imageProcessor;
-    private PalmDetector palmDetector;
+    private TFLiteAnemiaClassifier classifier;
     
     // Model input parameters
     private static final int INPUT_SIZE = 224; // fallback if tensor query fails
     private static final int NUM_CLASSES = 2; // fallback if tensor query fails
+    private static final String TAG = "ResultActivity";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,32 +96,12 @@ public class ResultActivity extends AppCompatActivity {
     
     private void initializeTensorFlowLite() {
         try {
-            // Load the model
-            tflite = new Interpreter(loadModelFile());
-            
-            // Load labels
-            labels = FileUtil.loadLabels(this, "labels.txt");
-            
-            // Initialize image processor for resizing and normalization
-            int[] inputShape = tflite.getInputTensor(0).shape();
-            int modelHeight = inputShape.length >= 2 ? inputShape[1] : INPUT_SIZE;
-            int modelWidth = inputShape.length >= 3 ? inputShape[2] : INPUT_SIZE;
-
-            imageProcessor = new ImageProcessor.Builder()
-                    .add(new ResizeOp(modelHeight, modelWidth, ResizeOp.ResizeMethod.BILINEAR))
-                    .add(new NormalizeOp(0f, 255f))
-                    .build();
-            
-        } catch (IOException e) {
+            classifier = new TFLiteAnemiaClassifier(this);
+        } catch (Exception e) {
             Toast.makeText(this, "Error loading model: " + e.getMessage(), Toast.LENGTH_LONG).show();
             e.printStackTrace();
+            Log.e(TAG, "Error loading model", e);
         }
-
-        // Palm model removed
-    }
-    
-    private ByteBuffer loadModelFile() throws IOException {
-        return FileUtil.loadMappedFile(this, "model.tflite");
     }
     
     private void processImage() {
@@ -138,75 +117,35 @@ public class ResultActivity extends AppCompatActivity {
                     runInference(bitmap);
                 } else {
                     showError("Error loading image - file may be corrupted");
+                    Log.e(TAG, "decodeFile returned null for path=" + photoPath);
                 }
             } catch (OutOfMemoryError e) {
                 showError("Image too large for device memory");
+                Log.e(TAG, "OOM decoding image path=" + photoPath, e);
             } catch (Exception e) {
                 showError("Error processing image: " + e.getMessage());
+                Log.e(TAG, "processImage failed", e);
             }
         } else {
             showError("No image path provided");
+            Log.w(TAG, "Missing intent extra photo_path");
         }
     }
     
     private void runInference(Bitmap bitmap) {
-        try {
-            // Ensure ARGB_8888 and preprocess to [1,224,224,3] RGB floats 0-1
-            Bitmap workingBitmap = ensureArgb8888(bitmap);
-            // Branch by model input type (support FLOAT32 and UINT8 models)
-            DataType inputType = tflite.getInputTensor(0).dataType();
-
-            // Prepare output buffer from model output tensor
-            int[] outputShape = tflite.getOutputTensor(0).shape();
-            DataType outputType = tflite.getOutputTensor(0).dataType();
-            TensorBuffer outputBuffer = TensorBuffer.createFixedSize(outputShape, outputType);
-
-            long startTime = System.currentTimeMillis();
-
-            if (inputType == DataType.UINT8) {
-                // Teachable Machine-style UINT8 input (no normalization)
-                TensorBuffer inputBuffer = preprocessTo224RgbUint8(workingBitmap);
-                tflite.run(inputBuffer.getBuffer(), outputBuffer.getBuffer());
-            } else {
-                // Default FLOAT32 path with normalization [0,1]
-                float[][][][] input = preprocessTo224RgbFloat(workingBitmap);
-                tflite.run(input, outputBuffer.getBuffer());
-            }
-
-            long inferenceTime = System.currentTimeMillis() - startTime;
-            
-            // Check if inference took too long (device performance issue)
-            if (inferenceTime > 5000) { // 5 seconds
-                Toast.makeText(this, "Analysis completed (slow device detected)", Toast.LENGTH_SHORT).show();
-            }
-            
-            // Get results
-            float[] confidenceScores = outputBuffer.getFloatArray();
-            
-            // Display results
-            displayResults(confidenceScores);
-            
-            // Do not recycle the original bitmap here
-            
-        } catch (OutOfMemoryError e) {
-            showError("Not enough memory for analysis");
-        } catch (Exception e) {
-            showError("Error during inference: " + e.getMessage());
+        if (classifier == null) {
+            showError("Classifier not initialized");
+            return;
         }
-    }
-
-    private Bitmap ensureArgb8888(Bitmap src) {
-        if (src == null) return null;
-        if (src.getConfig() == Bitmap.Config.ARGB_8888) return src;
-        Bitmap converted = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(converted);
-        canvas.drawBitmap(src, 0f, 0f, null);
-        return converted;
+        classifier.predictAsync(bitmap, probabilities -> {
+            runOnUiThread(() -> displayResults(probabilities));
+        });
     }
     
     private void displayResults(float[] confidenceScores) {
         try {
-            if (confidenceScores.length >= 2 && labels.size() >= 2) {
+            if (confidenceScores != null && confidenceScores.length >= 2) {
+                
                 float anemiaScore = confidenceScores[0];
                 float nonAnemiaScore = confidenceScores[1];
                 
@@ -248,67 +187,19 @@ public class ResultActivity extends AppCompatActivity {
                     // Set background color
                     resultContainer.setBackgroundColor(Color.parseColor("#FFFFFF"));
                     
-                    // Show suggestions for healthy lifestyle
                     suggestionsText.setText("💡 Suggestions:\n" +
                             "• Maintain a balanced diet\n" +
                             "• Continue regular health checkups\n" +
                             "• Stay hydrated\n" +
                             "• Get adequate sleep");
                 }
-                
             } else {
                 showError("Invalid model output");
             }
         } catch (Exception e) {
             showError("Error displaying results: " + e.getMessage());
+            Log.e(TAG, "displayResults failed", e);
         }
-    }
-
-    private float[][][][] preprocessTo224RgbFloat(Bitmap src) {
-        Bitmap scaled = Bitmap.createScaledBitmap(src, 224, 224, true);
-        int width = 224;
-        int height = 224;
-        int[] pixels = new int[width * height];
-        scaled.getPixels(pixels, 0, width, 0, 0, width, height);
-
-        float[][][][] input = new float[1][height][width][3];
-        int idx = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int pixel = pixels[idx++];
-                float r = ((pixel >> 16) & 0xFF) / 255.0f;
-                float g = ((pixel >> 8) & 0xFF) / 255.0f;
-                float b = (pixel & 0xFF) / 255.0f;
-                input[0][y][x][0] = r;
-                input[0][y][x][1] = g;
-                input[0][y][x][2] = b;
-            }
-        }
-        return input;
-    }
-
-    private TensorBuffer preprocessTo224RgbUint8(Bitmap src) {
-        Bitmap scaled = Bitmap.createScaledBitmap(src, 224, 224, true);
-        int width = 224;
-        int height = 224;
-        int[] pixels = new int[width * height];
-        scaled.getPixels(pixels, 0, width, 0, 0, width, height);
-
-        TensorBuffer input = TensorBuffer.createFixedSize(new int[]{1, 224, 224, 3}, DataType.UINT8);
-        java.nio.ByteBuffer byteBuffer = java.nio.ByteBuffer.allocateDirect(width * height * 3);
-        byteBuffer.order(java.nio.ByteOrder.nativeOrder());
-
-        int idx = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int pixel = pixels[idx++];
-                byteBuffer.put((byte) ((pixel >> 16) & 0xFF)); // R
-                byteBuffer.put((byte) ((pixel >> 8) & 0xFF));  // G
-                byteBuffer.put((byte) (pixel & 0xFF));         // B
-            }
-        }
-        input.loadBuffer(byteBuffer);
-        return input;
     }
     
     private void showError(String message) {
@@ -331,10 +222,9 @@ public class ResultActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (tflite != null) {
-            tflite.close();
+        if (classifier != null) {
+            classifier.close();
         }
-        // Palm detector removed
     }
 
     // Palm detection removed
