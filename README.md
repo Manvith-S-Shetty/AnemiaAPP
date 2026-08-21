@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🩸 HemoCare — Offline AI Anemia Detector
+# 🩸 AnemiaAPP — Offline AI Anemia Detector
 
 **A privacy-first, fully offline Android application that detects anemia indicators from eye conjunctiva or fingernail images using an on-device TensorFlow Lite model.**
 
@@ -104,13 +104,13 @@ graph TD
 ### 1. Local Setup
 Clone the repository and jump into the directory:
 ```bash
-git clone https://github.com/YOUR_USERNAME/hemocare-anemia-detector.git
-cd hemocare-anemia-detector
+git clone https://github.com/Manvith-S-Shetty/AnemiaAPP.git
+cd AnemiaAPP
 ```
 
 ### 2. Build via Android Studio
 1. Launch **Android Studio** and select `File → Open`.
-2. Select the `hemocare-anemia-detector` directory.
+2. Select the `AnemiaAPP` directory.
 3. Allow Gradle to synchronize (approx. 200MB of TFLite and Compose dependencies will be downloaded).
 4. Click `<kbd>▶ Run</kbd>` or press `<kbd>Shift</kbd>` + `<kbd>F10</kbd>` to deploy to your emulator or physical device.
 
@@ -133,7 +133,7 @@ To generate an APK directly from your terminal:
 <summary><b>Click to expand the directory tree</b></summary>
 
 ```text
-HemoCare/
+AnemiaAPP/
 ├── app/src/main/
 │   ├── assets/
 │   │   └── model.tflite                # Core On-Device Model
@@ -207,7 +207,7 @@ HemoCare is open-source software distributed under the [MIT License](LICENSE).
 
 <div align="center">
   <b>Developed by Manvith S Shetty</b><br>
-  <a href="https://github.com/Manvith-S-Shetty">GitHub</a> • <a href="https://github.com/Manvith-S-Shetty/hemocare-anemia-detector">Repository</a>
+  <a href="https://github.com/Manvith-S-Shetty">GitHub</a> • <a href="https://github.com/Manvith-S-Shetty/AnemiaAPP">Repository</a>
   <br><br>
   <i>Made with ❤️ and 🩸 science. If this app helped you, consider starring the repo! ⭐</i>
 </div>
