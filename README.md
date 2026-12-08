@@ -2,7 +2,7 @@
 
 # 🩸 AnemiaAPP — Offline AI Anemia Detector
 
-**A privacy-first, fully offline Android application that detects anemia indicators from eye conjunctiva or fingernail images using an on-device TensorFlow Lite model.**
+**An Android edge-AI application that analyzes eye-conjunctiva or fingernail images with an on-device TensorFlow Lite classifier, without requiring a network connection for inference.**
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android_7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
@@ -20,7 +20,7 @@
 
 ## 📖 Overview
 
-HemoCare is a **production-quality, edge-AI Android application** designed to assist in preliminary anemia screening via computer vision. By leveraging an optimized TensorFlow Lite model, the app instantly classifies imagery on-device without requiring an internet connection—ensuring **100% privacy** and zero latency.
+HemoCare is an **experimental edge-AI Android application** designed to support preliminary anemia screening through image classification. The TensorFlow Lite model runs locally on the device, so image inference does not require an internet connection. This on-device design reduces the need to transmit scan images to a remote inference service; it should not be interpreted as a guarantee of complete device or data privacy.
 
 > ⚠️ **Clinical Disclaimer**: HemoCare is an experimental screening companion tool. It is **not** a substitute for clinical blood tests or professional medical diagnosis.
 
@@ -32,12 +32,12 @@ HemoCare is a **production-quality, edge-AI Android application** designed to as
 <summary><b>📲 Tap to expand full feature list</b></summary>
 <br>
 
-- 🔐 **Offline Auth Engine** — Secure local authentication using SQLite and SHA-256 password hashing.
+- 🔐 **Local Authentication** — SQLite-backed user accounts with SHA-256 password hashing (a demonstration implementation, not production-grade password storage).
 - 📸 **Live CameraX Pipeline** — High-performance real-time viewfinder with an AI-optimized bounding box.
 - 🖼️ **Gallery Uploads** — URI-safe `ContentResolver` integration for analyzing existing photos.
 - ✂️ **Deterministic Cropping** — Fixed 224×224 spatial mapping to guarantee model input integrity.
-- 🤖 **On-Device Inference** — Sub-100ms classification runs entirely on the local CPU/GPU using TFLite.
-- 📊 **Clinical Confidence Engine** — Outputs statistical confidence percentiles with actionable insights.
+- 🤖 **On-Device Inference** — TensorFlow Lite `Interpreter` performs local image classification using a four-thread CPU configuration.
+- 📊 **Prediction Results** — Displays Anemia / Non-Anemia class scores as percentages alongside explanatory guidance; these scores are not a laboratory hemoglobin measurement or a clinical diagnosis.
 - 🎨 **'Clinical Sanctuary' UI** — A premium, calming, and highly accessible Material 3 Jetpack Compose design system.
 - 👤 **Persistent State** — `SharedPreferences` session managers intelligently bypass redundant logins.
 
@@ -69,7 +69,7 @@ HemoCare is a **production-quality, edge-AI Android application** designed to as
 
 ## 🧠 Architecture
 
-HemoCare follows an event-driven flow, bridging Jetpack Compose UIs with legacy hardware APIs and a native AI inference block. 
+HemoCare uses an Android Activity-based flow that connects Jetpack Compose authentication and dashboard screens with CameraX capture, bitmap preprocessing, and a TensorFlow Lite inference component. 
 
 ```mermaid
 graph TD
@@ -158,9 +158,9 @@ AnemiaAPP/
 
 ## 🔬 How the AI Operates
 
-1. **Input Normalization**: The image is mapped into a `[1, 224, 224, 3]` tensor. The `TFLiteAnemiaClassifier` dynamically detects if the model expects `FLOAT32` (normalized `0.0` - `1.0`) or `UINT8` (quantized `0` - `255`).
-2. **Execution**: The `Interpreter` processes the hardware-accelerated computation using 4 CPU threads (or GPU delegation when supported).
-3. **Probability Resolution**: The output tensor is parsed into an `[anemia_percentage, non_anemia_percentage]` array. The dominant percentile triggers the respective clinical UI branch.
+1. **Image Preprocessing**: The selected image is cropped through the app's fixed-square crop workflow and resized to 224×224 pixels. The classifier prepares an RGB tensor with shape `[1, 224, 224, 3]`; `FLOAT32` inputs are scaled to `0.0–1.0`, while `UINT8` inputs retain the `0–255` channel range.
+2. **Inference Runtime**: `TFLiteAnemiaClassifier` loads `model.tflite` from the app assets and configures the TensorFlow Lite `Interpreter` with four CPU threads. Although the GPU runtime dependency is declared, the active classifier code does not attach a GPU delegate.
+3. **Score Interpretation**: The output tensor is read as two class scores (Anemia and Non-Anemia), converted to display percentages, and used to select the corresponding result-screen state. These percentages should be treated as model scores, not clinically validated probabilities.
 
 ---
 
@@ -172,9 +172,11 @@ AnemiaAPP/
 View the canonical Version Catalog in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 * **UI Framework**: `androidx.compose:compose-bom:2024.02.00` (Material 3)
-* **ML Core**: `org.tensorflow:tensorflow-lite:2.14.0`
-* **ML Processing**: `org.tensorflow:tensorflow-lite-support:0.4.4`
-* **Hardware API**: `androidx.camera:1.3.1` suite
+* **ML Runtime**: `org.tensorflow:tensorflow-lite:2.14.0` (TensorFlow Lite Interpreter)
+* **ML Support / Metadata**: `org.tensorflow:tensorflow-lite-support:0.4.4`, `org.tensorflow:tensorflow-lite-metadata:0.4.4`
+* **Camera Pipeline**: CameraX `1.3.1` (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`)
+* **Optional ML Runtime Dependency**: `org.tensorflow:tensorflow-lite-gpu:2.14.0` (declared dependency; GPU delegate is not currently wired into the active classifier)
+* **Android Build Configuration**: Android Gradle Plugin `8.12.1`, `minSdk 24`, `targetSdk 36`, Java/Kotlin JVM target 11
 * **Standard Android**: `androidx.appcompat`, `androidx.core-ktx`
 
 </details>
@@ -186,7 +188,7 @@ View the canonical Version Catalog in [`gradle/libs.versions.toml`](gradle/libs.
 | Component | Status | Details |
 |---|---|---|
 | **Data Persistence** | WIP | Dashboard scan history currently mocks data; Room DB migration pending. |
-| **GPU Delegate** | Known | GPU delegation may crash on ARM emulators; app gracefully falls back to CPU. |
+| **Inference Delegate** | CPU | The active `TFLiteAnemiaClassifier` configures four CPU threads. A GPU delegate is not currently attached to this inference path. |
 | **Memory footprint** | Managed | Processing 12MP+ camera outputs via standard bitmap factories can trigger OOM errors on sub-3GB RAM hardware. Mitigated via down-sampling. |
 
 ---
